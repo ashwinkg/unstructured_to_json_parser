@@ -1,0 +1,6 @@
+bin/
+jsonforge
+*.db
+*.db-shm
+*.db-wal
+.env

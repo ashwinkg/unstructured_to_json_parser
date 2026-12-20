@@ -1,0 +1,81 @@
+package templates
+
+import (
+	"time"
+
+	"unstructured_to_json_parser/internal/store"
+)
+
+func formatExpiry(exp *time.Time) string {
+	if exp == nil {
+		return "Never expires"
+	}
+	return "Expires " + exp.UTC().Format("2006-01-02 15:04 UTC")
+}
+
+templ ShareViewPage(sn store.Snippet) {
+	@Layout(shareTitle(sn.Title), "toolkit") {
+		<div class="flex-1 flex flex-col max-w-5xl w-full mx-auto p-4 gap-3" x-data="{ copied: false }">
+			<div class="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 px-3.5 py-2 text-xs">
+				<strong>Public Snippet:</strong> Anonymous shared snippets are visible to anyone with this URL.
+			</div>
+			<div class="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2 shadow-xs">
+				<div class="flex flex-wrap items-start justify-between gap-2">
+					<div>
+						<h1 class="text-lg font-bold text-slate-900 dark:text-slate-100">{ shareTitle(sn.Title) }</h1>
+						if sn.Description != "" {
+							<p class="text-sm text-slate-600 dark:text-slate-400 mt-0.5">{ sn.Description }</p>
+						}
+					</div>
+					<div class="flex items-center gap-2 text-xs">
+						<button
+							type="button"
+							@click="navigator.clipboard.writeText(document.getElementById('shared-json-content').textContent); copied = true; setTimeout(() => copied = false, 1500)"
+							class="px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium cursor-pointer"
+							x-text="copied ? 'Copied!' : 'Copy JSON'"
+						>
+							Copy JSON
+						</button>
+						<button
+							type="button"
+							@click="localStorage.setItem('jsonforge_last_input', document.getElementById('shared-json-content').textContent); window.location.href = '/'"
+							class="px-3 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white font-medium cursor-pointer"
+						>
+							Open in Toolkit →
+						</button>
+					</div>
+				</div>
+				<div class="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 pt-1">
+					<span class="font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">ID: { sn.ID }</span>
+					<span>Created { sn.CreatedAt.UTC().Format("2006-01-02 15:04 UTC") }</span>
+					<span>· { formatExpiry(sn.ExpiresAt) }</span>
+					for _, tag := range sn.Tags {
+						<span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 font-medium">#{ tag }</span>
+					}
+				</div>
+			</div>
+			<pre id="shared-json-content" class="flex-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 font-mono text-xs overflow-auto whitespace-pre-wrap">{ sn.Content }</pre>
+		</div>
+	}
+}
+
+templ ShareNotFoundPage(id string) {
+	@Layout("Snippet Not Found", "toolkit") {
+		<div class="flex-1 flex flex-col items-center justify-center p-8 text-center gap-3">
+			<h1 class="text-2xl font-bold text-slate-800 dark:text-slate-100">Snippet not found or expired</h1>
+			<p class="text-sm text-slate-600 dark:text-slate-400 max-w-md">
+				The shared snippet <code class="font-mono">{ id }</code> does not exist or has passed its expiration time.
+			</p>
+			<a href="/" class="px-4 py-2 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium">
+				Back to JSON Toolkit
+			</a>
+		</div>
+	}
+}
+
+func shareTitle(t string) string {
+	if t == "" {
+		return "Untitled Shared Snippet"
+	}
+	return t
+}

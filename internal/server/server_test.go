@@ -18,6 +18,7 @@ import (
 
 func newTestServer() http.Handler {
 	cfg := config.Load()
+	cfg.DBPath = ":memory:"
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	return New(cfg, logger)
 }
@@ -274,5 +275,46 @@ func TestToolsAndSSRFEndpoints(t *testing.T) {
 	srv.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "type Lang struct") {
 		t.Fatalf("POST /api/tools/to-go = %d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestShareEndpoints(t *testing.T) {
+	srv := newTestServer()
+	csrf := getCSRFCookie(t, srv)
+
+	saveBody := `{"title":"Demo","tags":["go","json"],"description":"Test snippet","expiry":"24h","content":"{\"ok\":true}"}`
+	req := httptest.NewRequest(http.MethodPost, "/api/share", strings.NewReader(saveBody))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(csrfHeaderName, csrf.Value)
+	req.AddCookie(csrf)
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST /api/share = %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	var saveResp struct {
+		Valid bool   `json:"valid"`
+		ID    string `json:"id"`
+		URL   string `json:"url"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &saveResp); err != nil || !saveResp.Valid || saveResp.ID == "" {
+		t.Fatalf("unexpected share response: %s", rec.Body.String())
+	}
+
+	// View HTML page /s/{id}
+	viewReq := httptest.NewRequest(http.MethodGet, saveResp.URL, nil)
+	viewRec := httptest.NewRecorder()
+	srv.ServeHTTP(viewRec, viewReq)
+	if viewRec.Code != http.StatusOK || !strings.Contains(viewRec.Body.String(), "Demo") || !strings.Contains(viewRec.Body.String(), "Public Snippet") {
+		t.Fatalf("GET %s = %d", saveResp.URL, viewRec.Code)
+	}
+
+	// Missing snippet returns 404
+	missReq := httptest.NewRequest(http.MethodGet, "/s/nonexistent", nil)
+	missRec := httptest.NewRecorder()
+	srv.ServeHTTP(missRec, missReq)
+	if missRec.Code != http.StatusNotFound {
+		t.Fatalf("GET /s/nonexistent = %d, want 404", missRec.Code)
 	}
 }

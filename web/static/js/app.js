@@ -129,6 +129,14 @@ window.toolkitApp = function () {
     urlInput: "",
     outputViewMode: "code",
     treeSearch: "",
+    shareOpen: false,
+    shareTitle: "",
+    shareTags: "",
+    shareDescription: "",
+    shareExpiry: "24h",
+    shareURL: "",
+    shareError: "",
+    shareCopied: false,
     inputSize: 0,
     outputSize: 0,
     status: {
@@ -696,6 +704,45 @@ window.toolkitApp = function () {
       this.setOutput("");
       this.status = { valid: true, message: "", hint: "", line: 0, column: 0, fixes: [] };
       localStorage.removeItem(STORAGE_INPUT_KEY);
+    },
+
+    async saveAndShare() {
+      this.shareError = "";
+      this.shareURL = "";
+      const content = this.getActiveJSONText();
+      if (!content) {
+        this.shareError = "Enter JSON in the editor before saving.";
+        return;
+      }
+      const tags = (this.shareTags || "")
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean);
+      try {
+        const data = await apiPost("/api/share", {
+          title: this.shareTitle,
+          tags,
+          description: this.shareDescription,
+          expiry: this.shareExpiry,
+          content,
+        });
+        if (!data.valid) {
+          this.shareError = data.message || "Failed to save snippet.";
+          return;
+        }
+        this.shareURL = window.location.origin + data.url;
+      } catch (_) {
+        this.shareError = "Failed to reach JSONForge server.";
+      }
+    },
+
+    async copyShareURL() {
+      if (!this.shareURL) return;
+      try {
+        await navigator.clipboard.writeText(this.shareURL);
+        this.shareCopied = true;
+        setTimeout(() => (this.shareCopied = false), 1500);
+      } catch (_) {}
     },
   };
 };

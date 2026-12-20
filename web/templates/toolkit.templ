@@ -102,6 +102,13 @@ templ ToolkitPage() {
 					</button>
 					<button
 						type="button"
+						@click="shareOpen = true; shareURL = ''; shareError = ''"
+						class="px-2.5 py-1.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-xs font-medium cursor-pointer"
+					>
+						Save &amp; Share
+					</button>
+					<button
+						type="button"
 						@click="clearEditors()"
 						class="px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-xs font-medium cursor-pointer"
 					>
@@ -203,6 +210,66 @@ templ ToolkitPage() {
 						<img id="tree-img-preview-el" src="" alt="Preview" class="max-w-[200px] max-h-[200px] rounded object-contain"/>
 					</div>
 				</section>
+			</div>
+			<!-- Save & Share Modal -->
+			<div
+				x-show="shareOpen"
+				x-cloak
+				class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+				@keydown.escape.window="shareOpen = false"
+			>
+				<div class="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xl space-y-3 text-sm" @click.outside="shareOpen = false">
+					<div class="flex items-center justify-between">
+						<h2 class="font-bold text-base">Save &amp; Share Snippet</h2>
+						<button type="button" @click="shareOpen = false" class="text-slate-400 hover:text-slate-600 cursor-pointer">✕</button>
+					</div>
+					<div class="rounded-md border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 p-2.5 text-xs">
+						<strong>Public Warning:</strong> Anonymous snippets are public. Anyone with the short link can read this JSON — do not save secrets, API keys, or private data.
+					</div>
+					<div class="space-y-2.5 text-xs">
+						<label class="block">
+							<span class="font-medium text-slate-700 dark:text-slate-300">Title</span>
+							<input type="text" x-model="shareTitle" placeholder="e.g. Sample Order Response" class="mt-1 w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5"/>
+						</label>
+						<label class="block">
+							<span class="font-medium text-slate-700 dark:text-slate-300">Tags (comma-separated)</span>
+							<input type="text" x-model="shareTags" placeholder="api, receipt, demo" class="mt-1 w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5"/>
+						</label>
+						<label class="block">
+							<span class="font-medium text-slate-700 dark:text-slate-300">Description</span>
+							<textarea x-model="shareDescription" rows="2" placeholder="Optional notes..." class="mt-1 w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5"></textarea>
+						</label>
+						<label class="block">
+							<span class="font-medium text-slate-700 dark:text-slate-300">Expires after</span>
+							<select x-model="shareExpiry" class="mt-1 w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5">
+								<option value="1h">1 hour</option>
+								<option value="8h">8 hours</option>
+								<option value="24h">24 hours</option>
+								<option value="7d">7 days</option>
+								<option value="15d">15 days</option>
+								<option value="30d">30 days</option>
+								<option value="never">Never</option>
+							</select>
+						</label>
+					</div>
+					<template x-if="shareError">
+						<p class="text-xs text-rose-600 dark:text-rose-400" x-text="shareError"></p>
+					</template>
+					<template x-if="shareURL">
+						<div class="rounded-md border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 p-2.5 text-xs space-y-1.5">
+							<div class="font-medium text-emerald-800 dark:text-emerald-200">Share link ready:</div>
+							<div class="flex items-center gap-1.5">
+								<input type="text" readonly :value="shareURL" class="flex-1 rounded border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 px-2 py-1 font-mono"/>
+								<button type="button" @click="copyShareURL()" class="px-2.5 py-1 rounded bg-emerald-600 text-white font-medium cursor-pointer" x-text="shareCopied ? 'Copied!' : 'Copy'"></button>
+								<a :href="shareURL" target="_blank" class="px-2.5 py-1 rounded border border-emerald-600 text-emerald-700 dark:text-emerald-300 font-medium">Open</a>
+							</div>
+						</div>
+					</template>
+					<div class="flex justify-end gap-2 pt-1">
+						<button type="button" @click="shareOpen = false" class="px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer">Close</button>
+						<button type="button" @click="saveAndShare()" class="px-4 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium cursor-pointer">Save &amp; Generate Link</button>
+					</div>
+				</div>
 			</div>
 		</div>
 	}

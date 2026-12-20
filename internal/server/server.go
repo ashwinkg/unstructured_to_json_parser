@@ -10,12 +10,14 @@ import (
 	"unstructured_to_json_parser/internal/config"
 	"unstructured_to_json_parser/internal/handlers"
 	"unstructured_to_json_parser/internal/schema"
+	"unstructured_to_json_parser/internal/store"
 	"unstructured_to_json_parser/web"
 )
 
-// Options allows injecting test doubles (such as a FakeProvider factory).
+// Options allows injecting test doubles (such as a FakeProvider factory or in-memory SQLite store).
 type Options struct {
 	ProviderFactory handlers.ProviderFactory
+	Store           *store.SQLiteStore
 }
 
 // New builds and configures the main HTTP handler for JSONForge.
@@ -56,11 +58,22 @@ func NewWithOptions(cfg config.Config, logger *slog.Logger, opts Options) http.H
 	extractor := handlers.NewExtractHandler(cfg, reg, opts.ProviderFactory)
 	toolsHandler := handlers.NewToolsHandler()
 
+	snippetStore := opts.Store
+	if snippetStore == nil {
+		var stErr error
+		snippetStore, stErr = store.OpenSQLite(cfg.DBPath)
+		if stErr != nil {
+			logger.Warn("sqlite store unavailable; share disabled", "err", stErr)
+		}
+	}
+	shareHandler := handlers.NewShareHandler(snippetStore)
+
 	r.Get("/", pages.Home)
 	r.Get("/converters", pages.Converters)
 	r.Get("/tools", pages.Tools)
 	r.Get("/ai", pages.AIExtract)
 	r.Get("/batch", pages.Batch)
+	r.Get("/s/{id}", shareHandler.ViewPage)
 
 	r.Route("/api/toolkit", func(r chi.Router) {
 		r.Post("/validate", toolkit.Validate)
@@ -91,6 +104,9 @@ func NewWithOptions(cfg config.Config, logger *slog.Logger, opts Options) http.H
 	r.Post("/api/extract/ingest", extractor.IngestFile)
 	r.Post("/api/extract", extractor.ExtractSingle)
 	r.Post("/api/extract/batch", extractor.ExtractBatchSSE)
+
+	r.Post("/api/share", shareHandler.Save)
+	r.Get("/api/share/{id}", shareHandler.GetJSON)
 
 	return r
 }

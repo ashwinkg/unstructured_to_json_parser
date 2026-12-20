@@ -1,0 +1,42 @@
+{
+  "name": "PRIYA NAIR",
+  "contact": {
+    "email": "priya.nair@example.com",
+    "phone": "+14155550199",
+    "location": "Seattle, WA",
+    "links": ["github.com/priyanair"]
+  },
+  "summary": "Backend engineer specializing in distributed Go services and data pipelines.",
+  "experience": [
+    {
+      "company": "Northwind Cloud",
+      "title": "Senior Software Engineer",
+      "start": null,
+      "end": null,
+      "bullets": [
+        "Built event ingestion pipeline handling 40k msg/s in Go.",
+        "Reduced p99 latency by 35% via connection pooling."
+      ]
+    },
+    {
+      "company": "Acme Labs",
+      "title": "Software Engineer",
+      "start": "2020-06",
+      "end": "2022-08",
+      "bullets": [
+        "Maintained REST APIs and PostgreSQL migrations."
+      ]
+    }
+  ],
+  "education": [
+    {
+      "institution": "University of Washington",
+      "degree": "B.S.",
+      "field": "Computer Science",
+      "start": null,
+      "end": null
+    }
+  ],
+  "skills": ["Go", "PostgreSQL", "Docker", "Kubernetes", "gRPC"],
+  "certifications": ["CKAD"]
+}

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jsonforge.local/schemas/review.json",
+  "title": "Customer Review",
+  "description": "Structured product review extracted from messy customer feedback.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["product", "rating", "sentiment", "pros", "cons", "summary"],
+  "properties": {
+    "product": {
+      "type": ["string", "null"],
+      "description": "Product name being reviewed."
+    },
+    "rating": {
+      "type": ["number", "null"],
+      "minimum": 1,
+      "maximum": 5,
+      "description": "Numeric rating from 1 to 5, or null if not stated."
+    },
+    "sentiment": {
+      "type": "string",
+      "enum": ["positive", "neutral", "negative", "mixed"],
+      "description": "Overall sentiment of the review."
+    },
+    "pros": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Positive points explicitly mentioned."
+    },
+    "cons": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Negative points or complaints explicitly mentioned."
+    },
+    "summary": {
+      "type": "string",
+      "description": "Concise summary grounded strictly in the review text."
+    },
+    "reviewer": {
+      "type": ["string", "null"],
+      "description": "Reviewer name or handle if present."
+    },
+    "date": {
+      "type": ["string", "null"],
+      "format": "date",
+      "description": "Review date normalized to ISO 8601 (YYYY-MM-DD) if present."
+    }
+  }
+}

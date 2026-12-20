@@ -1,0 +1,23 @@
+PRIYA NAIR
+priya.nair@example.com | (415) 555-0199 | Seattle, WA
+github.com/priyanair
+
+SUMMARY
+Backend engineer specializing in distributed Go services and data pipelines.
+
+EXPERIENCE
+Senior Software Engineer — Northwind Cloud
+- Built event ingestion pipeline handling 40k msg/s in Go.
+- Reduced p99 latency by 35% via connection pooling.
+
+Software Engineer — Acme Labs (2020-06 - 2022-08)
+- Maintained REST APIs and PostgreSQL migrations.
+
+EDUCATION
+University of Washington — B.S. Computer Science
+
+SKILLS
+Go, PostgreSQL, Docker, Kubernetes, gRPC
+
+CERTIFICATIONS
+CKAD

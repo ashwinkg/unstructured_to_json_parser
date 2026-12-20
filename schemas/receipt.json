@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jsonforge.local/schemas/receipt.json",
+  "title": "Receipt",
+  "description": "Structured receipt data extracted from scraped or OCR receipt text.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["merchant", "line_items", "total"],
+  "properties": {
+    "merchant": {
+      "type": ["string", "null"],
+      "description": "Merchant or store name as printed on the receipt."
+    },
+    "address": {
+      "type": ["string", "null"],
+      "description": "Merchant street address if present."
+    },
+    "date": {
+      "type": ["string", "null"],
+      "format": "date",
+      "description": "Transaction date normalized to ISO 8601 (YYYY-MM-DD)."
+    },
+    "time": {
+      "type": ["string", "null"],
+      "description": "Transaction time if present (e.g. 14:35)."
+    },
+    "line_items": {
+      "type": "array",
+      "description": "Purchased items listed on the receipt.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["description", "total"],
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "Item name or description."
+          },
+          "quantity": {
+            "type": ["number", "null"],
+            "minimum": 0,
+            "description": "Quantity purchased."
+          },
+          "unit_price": {
+            "type": ["number", "null"],
+            "minimum": 0,
+            "description": "Price per unit."
+          },
+          "total": {
+            "type": "number",
+            "description": "Total line amount."
+          }
+        }
+      }
+    },
+    "subtotal": {
+      "type": ["number", "null"],
+      "description": "Subtotal before tax and tip."
+    },
+    "tax": {
+      "type": ["number", "null"],
+      "description": "Tax amount; null if not shown on receipt."
+    },
+    "tip": {
+      "type": ["number", "null"],
+      "description": "Tip or gratuity amount; null if not shown."
+    },
+    "total": {
+      "type": ["number", "null"],
+      "description": "Final total charged."
+    },
+    "currency": {
+      "type": ["string", "null"],
+      "pattern": "^[A-Z]{3}$",
+      "description": "ISO 4217 three-letter currency code (e.g. USD, EUR)."
+    },
+    "payment_method": {
+      "type": ["string", "null"],
+      "description": "Payment method if stated (e.g. Visa, Cash, Apple Pay)."
+    }
+  }
+}

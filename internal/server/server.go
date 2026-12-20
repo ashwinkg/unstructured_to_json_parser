@@ -9,11 +9,22 @@ import (
 
 	"unstructured_to_json_parser/internal/config"
 	"unstructured_to_json_parser/internal/handlers"
+	"unstructured_to_json_parser/internal/schema"
 	"unstructured_to_json_parser/web"
 )
 
+// Options allows injecting test doubles (such as a FakeProvider factory).
+type Options struct {
+	ProviderFactory handlers.ProviderFactory
+}
+
 // New builds and configures the main HTTP handler for JSONForge.
 func New(cfg config.Config, logger *slog.Logger) http.Handler {
+	return NewWithOptions(cfg, logger, Options{})
+}
+
+// NewWithOptions builds the HTTP handler with optional dependency overrides.
+func NewWithOptions(cfg config.Config, logger *slog.Logger, opts Options) http.Handler {
 	r := chi.NewRouter()
 
 	r.Use(middleware.Recoverer)
@@ -34,12 +45,22 @@ func New(cfg config.Config, logger *slog.Logger) http.Handler {
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
 	})
 
+	reg, err := schema.NewRegistry()
+	if err != nil {
+		panic("failed to load embedded schemas: " + err.Error())
+	}
+
 	pages := handlers.NewPageHandler()
 	toolkit := handlers.NewToolkitHandler()
 	converter := handlers.NewConvertHandler()
+	extractor := handlers.NewExtractHandler(cfg, reg, opts.ProviderFactory)
+	toolsHandler := handlers.NewToolsHandler()
 
 	r.Get("/", pages.Home)
 	r.Get("/converters", pages.Converters)
+	r.Get("/tools", pages.Tools)
+	r.Get("/ai", pages.AIExtract)
+	r.Get("/batch", pages.Batch)
 
 	r.Route("/api/toolkit", func(r chi.Router) {
 		r.Post("/validate", toolkit.Validate)
@@ -47,9 +68,29 @@ func New(cfg config.Config, logger *slog.Logger) http.Handler {
 		r.Post("/minify", toolkit.Minify)
 		r.Post("/single-line", toolkit.Minify)
 		r.Post("/fix", toolkit.Fix)
+		r.Get("/fetch-url", toolsHandler.FetchURL)
+	})
+
+	r.Route("/api/tools", func(r chi.Router) {
+		r.Post("/compare", toolsHandler.Compare)
+		r.Post("/sort", toolsHandler.Sort)
+		r.Post("/query", toolsHandler.Query)
+		r.Post("/stats", toolsHandler.Stats)
+		r.Post("/stringify", toolsHandler.Stringify)
+		r.Post("/unescape", toolsHandler.Unescape)
+		r.Post("/json5", toolsHandler.JSON5)
+		r.Post("/curl", toolsHandler.Curl)
+		r.Post("/infer-schema", toolsHandler.InferSchema)
+		r.Post("/to-go", toolsHandler.ToGoStruct)
 	})
 
 	r.Post("/api/convert", converter.Convert)
+
+	r.Get("/api/schemas", extractor.ListSchemas)
+	r.Get("/api/extract/providers", extractor.ListProviders)
+	r.Post("/api/extract/ingest", extractor.IngestFile)
+	r.Post("/api/extract", extractor.ExtractSingle)
+	r.Post("/api/extract/batch", extractor.ExtractBatchSSE)
 
 	return r
 }

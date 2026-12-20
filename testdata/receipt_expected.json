@@ -1,0 +1,26 @@
+{
+  "merchant": "BLUE B0TTLE COFFEE - FERRY BLDG",
+  "address": "1 Ferry Building, San Francisco, CA 94111",
+  "date": "2026-12-18",
+  "time": "08:42",
+  "line_items": [
+    {
+      "description": "Oat Milk Latte",
+      "quantity": 2,
+      "unit_price": 5.75,
+      "total": 11.5
+    },
+    {
+      "description": "Almond Croissant",
+      "quantity": 1,
+      "unit_price": 4.5,
+      "total": 4.5
+    }
+  ],
+  "subtotal": 16,
+  "tax": null,
+  "tip": 2,
+  "total": 18,
+  "currency": "USD",
+  "payment_method": "Apple Pay"
+}

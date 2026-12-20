@@ -40,12 +40,36 @@ templ Layout(title string, activeTab string) {
 						>
 							Converters
 						</a>
-						<span class="px-3 py-1.5 rounded-md text-slate-400 dark:text-slate-600 cursor-not-allowed" title="Coming in Phase 4">
+						<a
+							href="/tools"
+							class={
+								"px-3 py-1.5 rounded-md font-medium transition-colors",
+								templ.KV("bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300", activeTab == "tools"),
+								templ.KV("text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800", activeTab != "tools"),
+							}
+						>
+							Tools
+						</a>
+						<a
+							href="/ai"
+							class={
+								"px-3 py-1.5 rounded-md font-medium transition-colors",
+								templ.KV("bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300", activeTab == "ai"),
+								templ.KV("text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800", activeTab != "ai"),
+							}
+						>
 							Parse with AI
-						</span>
-						<span class="px-3 py-1.5 rounded-md text-slate-400 dark:text-slate-600 cursor-not-allowed" title="Coming in Phase 4">
+						</a>
+						<a
+							href="/batch"
+							class={
+								"px-3 py-1.5 rounded-md font-medium transition-colors",
+								templ.KV("bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300", activeTab == "batch"),
+								templ.KV("text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800", activeTab != "batch"),
+							}
+						>
 							Batch
-						</span>
+						</a>
 					</nav>
 				</div>
 				<div class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">

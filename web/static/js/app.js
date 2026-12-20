@@ -126,6 +126,9 @@ window.toolkitApp = function () {
     autoFormat: false,
     dragging: false,
     copied: false,
+    urlInput: "",
+    outputViewMode: "code",
+    treeSearch: "",
     inputSize: 0,
     outputSize: 0,
     status: {
@@ -230,6 +233,278 @@ window.toolkitApp = function () {
           this.copyOutput();
         }
       });
+
+      // Auto-load ?url=... query parameter if present
+      const params = new URLSearchParams(window.location.search);
+      const urlParam = params.get("url");
+      if (urlParam) {
+        this.urlInput = urlParam;
+        this.loadFromURL();
+      }
+    },
+
+    async loadFromURL() {
+      const target = (this.urlInput || "").trim();
+      if (!target) return;
+      try {
+        const res = await fetch(`/api/toolkit/fetch-url?url=${encodeURIComponent(target)}`);
+        const data = await res.json();
+        if (!data.valid) {
+          this.applyResult(data);
+          return;
+        }
+        this.setInput(data.output || "");
+        this.formatJSON();
+      } catch (_) {
+        this.applyResult({
+          valid: false,
+          message: "Failed to load URL.",
+          hint: "Verify the URL is publicly accessible and returns JSON.",
+        });
+      }
+    },
+
+    setOutputView(mode) {
+      this.outputViewMode = mode;
+      if (mode === "tree") this.renderTree();
+      if (mode === "graph") this.renderGraph();
+      if (mode === "print") this.renderPrint();
+    },
+
+    getActiveJSONText() {
+      const out = outputView ? outputView.state.doc.toString().trim() : "";
+      if (out) return out;
+      return this.getInput().trim();
+    },
+
+    renderPrint() {
+      const el = document.getElementById("json-print-container");
+      if (!el) return;
+      el.textContent = this.getActiveJSONText() || "// No JSON to print";
+    },
+
+    toggleTreeAll(open) {
+      const container = document.getElementById("json-tree-container");
+      if (!container) return;
+      container.querySelectorAll("details").forEach((d) => {
+        d.open = open;
+      });
+    },
+
+    renderTree() {
+      const container = document.getElementById("json-tree-container");
+      if (!container) return;
+      container.textContent = "";
+      const raw = this.getActiveJSONText();
+      if (!raw) {
+        container.textContent = "Format or enter valid JSON to explore the tree view.";
+        return;
+      }
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch (e) {
+        container.textContent = "Invalid JSON: " + e.message;
+        return;
+      }
+
+      const query = (this.treeSearch || "").trim().toLowerCase();
+      const previewBox = document.getElementById("tree-img-preview");
+      const previewImg = document.getElementById("tree-img-preview-el");
+      const isImgURL = (s) =>
+        typeof s === "string" &&
+        /^https?:\/\/.+\.(png|jpe?g|gif|webp|svg)(\?.*)?$/i.test(s);
+
+      const copyText = (txt) => {
+        if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
+      };
+
+      const buildNode = (key, val, path) => {
+        const isObj = val !== null && typeof val === "object";
+        const keyStr = key === null ? "root" : String(key);
+
+        if (!isObj) {
+          const valStr = JSON.stringify(val);
+          if (query && !keyStr.toLowerCase().includes(query) && !valStr.toLowerCase().includes(query)) {
+            return null;
+          }
+          const row = document.createElement("div");
+          row.className = "flex items-center gap-1.5 py-0.5 pl-4 hover:bg-slate-100 dark:hover:bg-slate-800/70 rounded group";
+
+          const kSpan = document.createElement("span");
+          kSpan.className = "text-indigo-700 dark:text-indigo-300 font-semibold";
+          kSpan.textContent = key === null ? "" : `${keyStr}:`;
+
+          const vSpan = document.createElement("span");
+          vSpan.className =
+            typeof val === "string"
+              ? "text-emerald-700 dark:text-emerald-300 break-all"
+              : typeof val === "number"
+              ? "text-amber-700 dark:text-amber-300"
+              : "text-purple-700 dark:text-purple-300";
+          vSpan.textContent = valStr;
+
+          if (isImgURL(val) && previewBox && previewImg) {
+            vSpan.classList.add("underline", "decoration-dotted", "cursor-pointer");
+            vSpan.addEventListener("mouseenter", (ev) => {
+              previewImg.src = val;
+              previewBox.style.left = Math.min(window.innerWidth - 220, ev.clientX + 12) + "px";
+              previewBox.style.top = Math.min(window.innerHeight - 220, ev.clientY + 12) + "px";
+              previewBox.classList.remove("hidden");
+            });
+            vSpan.addEventListener("mouseleave", () => {
+              previewBox.classList.add("hidden");
+            });
+          }
+
+          const actions = document.createElement("span");
+          actions.className = "ml-auto opacity-0 group-hover:opacity-100 flex gap-1 text-[10px]";
+          const cpPath = document.createElement("button");
+          cpPath.type = "button";
+          cpPath.className = "px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 cursor-pointer";
+          cpPath.textContent = "Copy Path";
+          cpPath.onclick = () => copyText(path || "/");
+          const cpVal = document.createElement("button");
+          cpVal.type = "button";
+          cpVal.className = "px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 cursor-pointer";
+          cpVal.textContent = "Copy Value";
+          cpVal.onclick = () => copyText(typeof val === "string" ? val : valStr);
+          actions.append(cpPath, cpVal);
+
+          if (key !== null) row.append(kSpan);
+          row.append(vSpan, actions);
+          return row;
+        }
+
+        const isArr = Array.isArray(val);
+        const entries = isArr ? val.map((v, i) => [i, v]) : Object.entries(val);
+        const childEls = [];
+        for (const [k, v] of entries) {
+          const esc = String(k).replace(/~/g, "~0").replace(/\//g, "~1");
+          const childPath = `${path}/${esc}`;
+          const el = buildNode(k, v, childPath);
+          if (el) childEls.push(el);
+        }
+        if (query && childEls.length === 0 && !keyStr.toLowerCase().includes(query)) {
+          return null;
+        }
+
+        const details = document.createElement("details");
+        details.open = true;
+        details.className = "pl-3";
+        const summary = document.createElement("summary");
+        summary.className = "cursor-pointer py-0.5 hover:bg-slate-100 dark:hover:bg-slate-800/70 rounded select-none";
+        summary.textContent = `${keyStr} ${isArr ? `[${entries.length}]` : `{${entries.length}}`}`;
+        details.append(summary);
+        for (const ch of childEls) details.append(ch);
+        return details;
+      };
+
+      const rootEl = buildNode(null, parsed, "");
+      if (rootEl) container.append(rootEl);
+      else container.textContent = "No matching nodes.";
+    },
+
+    renderGraph() {
+      const container = document.getElementById("json-graph-container");
+      if (!container) return;
+      container.textContent = "";
+      const raw = this.getActiveJSONText();
+      if (!raw) {
+        container.textContent = "Format or enter valid JSON to view the graph.";
+        return;
+      }
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch (e) {
+        container.textContent = "Invalid JSON: " + e.message;
+        return;
+      }
+
+      // Build a tidy horizontal tree layout (capped at 120 nodes for smooth rendering)
+      const nodes = [];
+      const edges = [];
+      let rowCounter = 0;
+      const MAX_NODES = 120;
+
+      const visit = (label, val, depth, parentId) => {
+        if (nodes.length >= MAX_NODES) return;
+        const id = nodes.length;
+        const isObj = val !== null && typeof val === "object";
+        const display = isObj
+          ? Array.isArray(val)
+            ? `${label} [${val.length}]`
+            : `${label} {${Object.keys(val).length}}`
+          : `${label}: ${JSON.stringify(val)}`;
+        const node = { id, label: display.slice(0, 34), depth, y: 0, isObj };
+        nodes.push(node);
+        if (parentId !== null) edges.push([parentId, id]);
+
+        if (isObj) {
+          const entries = Array.isArray(val) ? val.map((v, i) => [String(i), v]) : Object.entries(val);
+          const startRow = rowCounter;
+          if (entries.length === 0) {
+            node.y = rowCounter++;
+          } else {
+            for (const [k, v] of entries) visit(k, v, depth + 1, id);
+            node.y = (startRow + Math.max(startRow, rowCounter - 1)) / 2;
+          }
+        } else {
+          node.y = rowCounter++;
+        }
+      };
+
+      visit("root", parsed, 0, null);
+
+      const colW = 210;
+      const rowH = 38;
+      const maxDepth = Math.max(0, ...nodes.map((n) => n.depth));
+      const width = (maxDepth + 1) * colW + 40;
+      const height = Math.max(200, rowCounter * rowH + 40);
+
+      const svgNS = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(svgNS, "svg");
+      svg.setAttribute("width", String(width));
+      svg.setAttribute("height", String(height));
+      svg.setAttribute("class", "font-mono text-[11px]");
+
+      for (const [fromId, toId] of edges) {
+        const a = nodes[fromId];
+        const b = nodes[toId];
+        const x1 = a.depth * colW + 175;
+        const y1 = a.y * rowH + 26;
+        const x2 = b.depth * colW + 15;
+        const y2 = b.y * rowH + 26;
+        const path = document.createElementNS(svgNS, "path");
+        path.setAttribute("d", `M ${x1} ${y1} C ${(x1 + x2) / 2} ${y1}, ${(x1 + x2) / 2} ${y2}, ${x2} ${y2}`);
+        path.setAttribute("fill", "none");
+        path.setAttribute("stroke", "#94a3b8");
+        path.setAttribute("stroke-width", "1.5");
+        svg.append(path);
+      }
+
+      for (const n of nodes) {
+        const x = n.depth * colW + 15;
+        const y = n.y * rowH + 12;
+        const rect = document.createElementNS(svgNS, "rect");
+        rect.setAttribute("x", String(x));
+        rect.setAttribute("y", String(y));
+        rect.setAttribute("width", "160");
+        rect.setAttribute("height", "28");
+        rect.setAttribute("rx", "6");
+        rect.setAttribute("fill", n.isObj ? "#4f46e5" : "#0f172a");
+        rect.setAttribute("stroke", n.isObj ? "#6366f1" : "#475569");
+        svg.append(rect);
+
+        const text = document.createElementNS(svgNS, "text");
+        text.setAttribute("x", String(x + 8));
+        text.setAttribute("y", String(y + 18));
+        text.setAttribute("fill", "#f8fafc");
+        text.textContent = n.label;
+        svg.append(text);
+      }
+      container.append(svg);
     },
 
     getInput() {
@@ -249,6 +524,9 @@ window.toolkitApp = function () {
         changes: { from: 0, to: outputView.state.doc.length, insert: text },
       });
       this.outputSize = new TextEncoder().encode(text).length;
+      if (this.outputViewMode === "tree") this.renderTree();
+      if (this.outputViewMode === "graph") this.renderGraph();
+      if (this.outputViewMode === "print") this.renderPrint();
     },
 
     applyResult(data) {
@@ -583,6 +861,496 @@ window.convertersApp = function () {
       this.input = "";
       this.output = "";
       this.status = { valid: true, message: "", hint: "" };
+    },
+  };
+};
+
+window.aiExtractApp = function () {
+  const sampleTexts = {
+    receipt: `BLUE B0TTLE COFFEE - FERRY BLDG
+1 Ferry Building, San Francisco, CA 94111
+Date: 12/18/2026   08:42
+---------------------------------
+2x  Oat Milk Latte   @ 5.75   11.50
+1x  Almond Croissant @ 4.50    4.50
+---------------------------------
+SUBTOTAL                      16.00
+TIP                            2.00
+TOTAL USD                     18.00
+PAID: Apple Pay **** 4242`,
+    resume: `PRIYA NAIR
+priya.nair@example.com | (415) 555-0199 | Seattle, WA
+github.com/priyanair
+
+SUMMARY
+Backend engineer specializing in distributed Go services.
+
+EXPERIENCE
+Senior Software Engineer — Northwind Cloud
+- Built event ingestion pipeline handling 40k msg/s in Go.
+
+Software Engineer — Acme Labs (2020-06 - 2022-08)
+- Maintained REST APIs and PostgreSQL migrations.
+
+SKILLS
+Go, PostgreSQL, Docker, Kubernetes`,
+    review: `yo just got the AeroPods Pro 2 🔥 ngl the ANC is straight up insane, blocks out the subway completely!! battery lasts like 2 days easy.
+only L is the charging case scratches super fast 😭 and ear tips feel slippery when working out.
+solid 4/5 tho. — @marcus_k (Dec 10, 2026)`,
+  };
+
+  return {
+    providers: [],
+    presets: [],
+    provider: "gemini",
+    model: "",
+    schemaID: "receipt",
+    schemaJSON: "",
+    text: "",
+    strict: true,
+    includeConfidence: true,
+    loading: false,
+    dragging: false,
+    copied: false,
+    activeTab: "json",
+    errorMsg: "",
+    errorHint: "",
+    result: null,
+
+    async init() {
+      try {
+        const [pRes, sRes] = await Promise.all([
+          fetch("/api/extract/providers").then((r) => r.json()),
+          fetch("/api/schemas").then((r) => r.json()),
+        ]);
+        this.providers = pRes.providers || [];
+        this.provider = pRes.default_provider || "gemini";
+        this.onProviderChange();
+
+        this.presets = sRes.presets || [];
+        // Allow JSON -> Schema tool (Phase 5) to pre-populate a custom schema via localStorage
+        const pendingSchema = localStorage.getItem("jsonforge_pending_schema");
+        if (pendingSchema) {
+          localStorage.removeItem("jsonforge_pending_schema");
+          this.schemaID = "custom";
+          this.schemaJSON = pendingSchema;
+        } else if (this.presets.length > 0) {
+          this.schemaID = this.presets[0].id;
+          this.applyPreset();
+        }
+      } catch (_) {
+        this.errorMsg = "Failed to load providers and schema presets.";
+      }
+    },
+
+    onProviderChange() {
+      const p = this.providers.find((x) => x.id === this.provider);
+      if (p) this.model = p.default_model || "";
+    },
+
+    applyPreset() {
+      const p = this.presets.find((x) => x.id === this.schemaID);
+      if (p) this.schemaJSON = p.schema_json;
+    },
+
+    loadSample(kind) {
+      this.text = sampleTexts[kind] || "";
+      this.schemaID = kind;
+      this.applyPreset();
+    },
+
+    async handleFileUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      await this.uploadAndIngest(file);
+      event.target.value = "";
+    },
+
+    async handleDrop(event) {
+      this.dragging = false;
+      const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+      if (file) await this.uploadAndIngest(file);
+    },
+
+    async uploadAndIngest(file) {
+      const fd = new FormData();
+      fd.append("file", file);
+      try {
+        const res = await fetch("/api/extract/ingest", {
+          method: "POST",
+          headers: { "X-CSRF-Token": getCookie("jf_csrf") },
+          body: fd,
+        });
+        const data = await res.json();
+        if (!data.valid) {
+          this.errorMsg = data.message || "File ingest failed.";
+          this.errorHint = data.hint || "";
+          return;
+        }
+        this.errorMsg = "";
+        this.text = data.text || "";
+      } catch (_) {
+        this.errorMsg = "Failed to upload file.";
+      }
+    },
+
+    async runExtract() {
+      this.errorMsg = "";
+      this.errorHint = "";
+      this.loading = true;
+      try {
+        const res = await fetch("/api/extract", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": getCookie("jf_csrf"),
+          },
+          body: JSON.stringify({
+            text: this.text,
+            schema_id: this.schemaID === "custom" ? "" : this.schemaID,
+            schema_json: this.schemaJSON,
+            provider: this.provider,
+            model: this.model,
+            strict: this.strict,
+            include_confidence: this.includeConfidence,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          this.errorMsg = data.error || data.message || "Extraction failed.";
+          this.errorHint = data.hint || "";
+          return;
+        }
+        this.result = data;
+        this.activeTab = data.status === "valid" ? "json" : "report";
+      } catch (_) {
+        this.errorMsg = "Failed to reach JSONForge server.";
+        this.errorHint = "Check that the server is running and reload the page.";
+      } finally {
+        this.loading = false;
+      }
+    },
+
+    async copyResult() {
+      if (!this.result || !this.result.formatted_json) return;
+      try {
+        await navigator.clipboard.writeText(this.result.formatted_json);
+        this.copied = true;
+        setTimeout(() => (this.copied = false), 1500);
+      } catch (_) {}
+    },
+
+    downloadResult() {
+      if (!this.result || !this.result.formatted_json) return;
+      const blob = new Blob([this.result.formatted_json], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `jsonforge-${this.schemaID || "extracted"}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    },
+
+    openInToolkit() {
+      if (!this.result || !this.result.formatted_json) return;
+      localStorage.setItem(STORAGE_INPUT_KEY, this.result.formatted_json);
+      window.location.href = "/";
+    },
+  };
+};
+
+window.batchExtractApp = function () {
+  return {
+    providers: [],
+    presets: [],
+    provider: "gemini",
+    schemaID: "receipt",
+    concurrency: 4,
+    strict: true,
+    inputMode: "delimiter",
+    delimiter: "---",
+    rawText: "",
+    files: [],
+    running: false,
+    total: 0,
+    completed: 0,
+    items: [],
+    errorMsg: "",
+
+    async init() {
+      try {
+        const [pRes, sRes] = await Promise.all([
+          fetch("/api/extract/providers").then((r) => r.json()),
+          fetch("/api/schemas").then((r) => r.json()),
+        ]);
+        this.providers = pRes.providers || [];
+        this.provider = pRes.default_provider || "gemini";
+        this.presets = sRes.presets || [];
+        if (this.presets.length > 0) this.schemaID = this.presets[0].id;
+      } catch (_) {}
+    },
+
+    loadSample() {
+      this.inputMode = "delimiter";
+      this.delimiter = "---";
+      this.schemaID = "receipt";
+      this.rawText = [
+        "Blue Bottle Coffee\n1x Latte 5.50\nTOTAL USD 5.50",
+        "Corner Bakery\n2x Bagel @ 3.00 = 6.00\nTax 0.48\nTotal 6.48 USD",
+        "Metro Books\n1x Go Programming 39.99\nTOTAL 39.99 USD",
+      ].join("\n---\n");
+    },
+
+    async runBatch() {
+      this.errorMsg = "";
+      this.items = [];
+      this.total = 0;
+      this.completed = 0;
+      this.running = true;
+
+      try {
+        let fetchOpts;
+        if (this.inputMode === "files") {
+          const fd = new FormData();
+          fd.append("schema_id", this.schemaID);
+          fd.append("provider", this.provider);
+          fd.append("strict", String(this.strict));
+          fd.append("concurrency", String(this.concurrency));
+          for (const f of this.files) fd.append("files", f);
+          fetchOpts = {
+            method: "POST",
+            headers: { "X-CSRF-Token": getCookie("jf_csrf") },
+            body: fd,
+          };
+        } else {
+          fetchOpts = {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRF-Token": getCookie("jf_csrf"),
+            },
+            body: JSON.stringify({
+              raw_text: this.rawText,
+              delimiter: this.delimiter,
+              schema_id: this.schemaID,
+              provider: this.provider,
+              strict: this.strict,
+              concurrency: this.concurrency,
+            }),
+          };
+        }
+
+        const res = await fetch("/api/extract/batch", fetchOpts);
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          this.errorMsg = (errData.error || "Batch request failed.") + (errData.hint ? " " + errData.hint : "");
+          return;
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split("\n\n");
+          buffer = frames.pop() || "";
+
+          for (const frame of frames) {
+            let eventName = "message";
+            let dataLine = "";
+            for (const line of frame.split("\n")) {
+              if (line.startsWith("event:")) eventName = line.slice(6).trim();
+              if (line.startsWith("data:")) dataLine += line.slice(5).trim();
+            }
+            if (!dataLine) continue;
+            const payload = JSON.parse(dataLine);
+            if (eventName === "start") {
+              this.total = payload.total || 0;
+            } else if (eventName === "item") {
+              this.completed = payload.completed || this.completed + 1;
+              this.items.push(payload.item);
+              this.items.sort((a, b) => a.index - b.index);
+            } else if (eventName === "done") {
+              this.items = payload.results || this.items;
+              this.completed = payload.total || this.completed;
+            }
+          }
+        }
+      } catch (_) {
+        this.errorMsg = "Batch stream interrupted. Check server status and retry.";
+      } finally {
+        this.running = false;
+      }
+    },
+
+    downloadJSONArray() {
+      const arr = this.items.map((it) => ({
+        index: it.index,
+        name: it.name,
+        status: it.status,
+        data: it.response ? it.response.data : null,
+        error: it.error || undefined,
+      }));
+      this.triggerDownload(JSON.stringify(arr, null, 2), "jsonforge-batch.json", "application/json");
+    },
+
+    downloadNDJSON() {
+      const lines = this.items.map((it) =>
+        JSON.stringify({
+          index: it.index,
+          name: it.name,
+          status: it.status,
+          data: it.response ? it.response.data : null,
+          error: it.error || undefined,
+        })
+      );
+      this.triggerDownload(lines.join("\n"), "jsonforge-batch.ndjson", "application/x-ndjson");
+    },
+
+    triggerDownload(text, filename, mime) {
+      const blob = new Blob([text], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    },
+  };
+};
+
+window.toolsApp = function () {
+  return {
+    toolTabs: [
+      { id: "compare", label: "Compare" },
+      { id: "sort", label: "Sorter" },
+      { id: "query", label: "JSONPath" },
+      { id: "stats", label: "Counter" },
+      { id: "stringify", label: "Stringify / Unescape" },
+      { id: "json5", label: "JSON5 / JSONC" },
+      { id: "curl", label: "cURL Formatter" },
+      { id: "schema", label: "JSON → Schema" },
+      { id: "togo", label: "JSON → Go Structs" },
+    ],
+    activeTool: "compare",
+    input: "",
+    rightInput: "",
+    output: "",
+    semantic: true,
+    sortDesc: "false",
+    jsonpathExpr: "$.items[*].name",
+    stringifyMode: "stringify",
+    json5Output: "json",
+    schemaTitle: "GeneratedSchema",
+    goRootName: "AutoGenerated",
+    goOmitEmpty: true,
+    copied: false,
+    compareResult: null,
+    statsResult: null,
+    curlMeta: null,
+    status: { valid: true, message: "", hint: "" },
+
+    selectTool(id) {
+      this.activeTool = id;
+      this.status = { valid: true, message: "", hint: "" };
+      this.output = "";
+      this.compareResult = null;
+      this.statsResult = null;
+      this.curlMeta = null;
+    },
+
+    loadToolSample() {
+      switch (this.activeTool) {
+        case "compare":
+          this.input = JSON.stringify({ b: 2, a: 1, user: { name: "Ada", role: "eng" } }, null, 2);
+          this.rightInput = JSON.stringify({ a: 1, b: 3, user: { role: "eng", name: "Ada" }, active: true }, null, 2);
+          break;
+        case "sort":
+          this.input = JSON.stringify({ zebra: 1, alpha: { d: 4, b: 2 }, middle: true }, null, 2);
+          break;
+        case "query":
+          this.input = JSON.stringify({ items: [{ name: "Latte", price: 5.5 }, { name: "Croissant", price: 4.5 }] }, null, 2);
+          this.jsonpathExpr = "$.items[*].name";
+          break;
+        case "stats":
+        case "schema":
+        case "togo":
+          this.input = JSON.stringify({ order_id: 42, email: "ada@example.com", date: "2026-12-18", items: [{ name: "Book", price: 19.99 }] }, null, 2);
+          break;
+        case "stringify":
+          this.input = this.stringifyMode === "stringify" ? '{"hello": "world", "ok": true}' : '"{\\"hello\\":\\"world\\",\\"ok\\":true}"';
+          break;
+        case "json5":
+          this.input = "{\n  // JSON5 sample\n  merchant: 'Blue Bottle',\n  hex: 0x10,\n  ratio: .5,\n  tags: ['coffee', 'sf',],\n}";
+          break;
+        case "curl":
+          this.input = `curl -X POST https://api.example.com/v1/orders -H 'Content-Type: application/json' -d '{"merchant":"Cafe","total":12.5,"items":["Latte"]}'`;
+          break;
+      }
+      this.runActiveTool();
+    },
+
+    async runActiveTool() {
+      this.status = { valid: true, message: "", hint: "" };
+      try {
+        let data;
+        switch (this.activeTool) {
+          case "compare":
+            data = await apiPost("/api/tools/compare", { left: this.input, right: this.rightInput, semantic: this.semantic });
+            this.compareResult = data.valid ? data.result : null;
+            this.status = { valid: !!data.valid, message: data.valid ? (data.result.equal ? "Documents are equal" : `Found ${data.result.differences.length} difference(s)`) : data.message, hint: data.hint || "" };
+            return;
+          case "sort":
+            data = await apiPost("/api/tools/sort", { input: this.input, descending: this.sortDesc === "true", indent: "2" });
+            break;
+          case "query":
+            data = await apiPost("/api/tools/query", { input: this.input, expr: this.jsonpathExpr, indent: "2" });
+            break;
+          case "stats":
+            data = await apiPost("/api/tools/stats", { input: this.input });
+            this.statsResult = data.valid ? data.stats : null;
+            this.status = { valid: !!data.valid, message: data.message || "", hint: data.hint || "" };
+            return;
+          case "stringify":
+            data = await apiPost(this.stringifyMode === "stringify" ? "/api/tools/stringify" : "/api/tools/unescape", { input: this.input, indent: "2" });
+            break;
+          case "json5":
+            data = await apiPost("/api/tools/json5", { input: this.input, output_mode: this.json5Output, indent: "2" });
+            break;
+          case "curl":
+            data = await apiPost("/api/tools/curl", { command: this.input, indent: "2" });
+            this.curlMeta = data.valid ? data.result : null;
+            break;
+          case "schema":
+            data = await apiPost("/api/tools/infer-schema", { input: this.input, title: this.schemaTitle, indent: "2" });
+            break;
+          case "togo":
+            data = await apiPost("/api/tools/to-go", { input: this.input, root_name: this.goRootName, omitempty: this.goOmitEmpty });
+            break;
+        }
+        this.status = { valid: !!data.valid, message: data.message || "", hint: data.hint || "" };
+        if (data.valid) this.output = data.output || "";
+      } catch (_) {
+        this.status = { valid: false, message: "Failed to reach JSONForge server.", hint: "Check that the server is running." };
+      }
+    },
+
+    sendSchemaToAI() {
+      if (!this.output) return;
+      localStorage.setItem("jsonforge_pending_schema", this.output);
+      window.location.href = "/ai";
+    },
+
+    async copyOutput() {
+      if (!this.output) return;
+      try {
+        await navigator.clipboard.writeText(this.output);
+        this.copied = true;
+        setTimeout(() => (this.copied = false), 1500);
+      } catch (_) {}
     },
   };
 };

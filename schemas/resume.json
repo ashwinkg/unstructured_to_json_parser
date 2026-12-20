@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jsonforge.local/schemas/resume.json",
+  "title": "Resume",
+  "description": "Structured candidate resume parsed from plain text, HTML, or PDF text.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "experience", "skills"],
+  "properties": {
+    "name": {
+      "type": ["string", "null"],
+      "description": "Candidate full name."
+    },
+    "contact": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "email": {
+          "type": ["string", "null"],
+          "format": "email"
+        },
+        "phone": {
+          "type": ["string", "null"],
+          "description": "Phone number normalized to E.164 when possible."
+        },
+        "location": {
+          "type": ["string", "null"]
+        },
+        "links": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "summary": {
+      "type": ["string", "null"],
+      "description": "Professional summary or objective."
+    },
+    "experience": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["company", "title"],
+        "properties": {
+          "company": { "type": "string" },
+          "title": { "type": "string" },
+          "start": {
+            "type": ["string", "null"],
+            "description": "Start date (ISO 8601 YYYY-MM or YYYY-MM-DD) or null if omitted."
+          },
+          "end": {
+            "type": ["string", "null"],
+            "description": "End date (ISO 8601 YYYY-MM, YYYY-MM-DD, or 'present') or null if omitted."
+          },
+          "bullets": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    },
+    "education": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["institution"],
+        "properties": {
+          "institution": { "type": "string" },
+          "degree": { "type": ["string", "null"] },
+          "field": { "type": ["string", "null"] },
+          "start": { "type": ["string", "null"] },
+          "end": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "skills": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "certifications": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}

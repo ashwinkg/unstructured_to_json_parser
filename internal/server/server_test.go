@@ -11,7 +11,9 @@ import (
 	"testing"
 
 	"unstructured_to_json_parser/internal/config"
+	"unstructured_to_json_parser/internal/extract"
 	"unstructured_to_json_parser/internal/handlers"
+	"unstructured_to_json_parser/internal/llm"
 )
 
 func newTestServer() http.Handler {
@@ -167,5 +169,110 @@ func TestConvertEndpoints(t *testing.T) {
 	}
 	if !resp.Valid || !strings.Contains(resp.Output, "a,nested.b") {
 		t.Fatalf("unexpected convert response: %+v", resp)
+	}
+}
+
+func TestAIExtractAndBatchSSEEndpoints(t *testing.T) {
+	cfg := config.Load()
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	validReceipt := `{"merchant":"Cafe","line_items":[{"description":"Latte","total":5.5}],"tax":null,"total":5.5,"currency":"USD"}`
+
+	srv := NewWithOptions(cfg, logger, Options{
+		ProviderFactory: func(name string) (llm.Provider, error) {
+			return llm.NewFakeProvider(
+				llm.FakeResponse{RawText: validReceipt},
+				llm.FakeResponse{RawText: validReceipt},
+			), nil
+		},
+	})
+	csrf := getCSRFCookie(t, srv)
+
+	// Pages render
+	for _, p := range []string{"/ai", "/batch", "/api/schemas", "/api/extract/providers"} {
+		req := httptest.NewRequest(http.MethodGet, p, nil)
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d, want 200", p, rec.Code)
+		}
+	}
+
+	// Single extraction
+	singleBody, _ := json.Marshal(handlers.ExtractAPIRequest{
+		Text:     "Cafe Latte 5.50 USD",
+		SchemaID: "receipt",
+		Strict:   true,
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/extract", bytes.NewReader(singleBody))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(csrfHeaderName, csrf.Value)
+	req.AddCookie(csrf)
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/extract = %d (body=%s)", rec.Code, rec.Body.String())
+	}
+	var extResp extract.Response
+	if err := json.Unmarshal(rec.Body.Bytes(), &extResp); err != nil {
+		t.Fatalf("decode extract response: %v", err)
+	}
+	if extResp.Status != "valid" {
+		t.Fatalf("expected status=valid, got %q", extResp.Status)
+	}
+
+	// Batch SSE
+	batchBody, _ := json.Marshal(handlers.BatchAPIRequest{
+		RawText:   "Cafe 1\n---\nCafe 2",
+		Delimiter: "---",
+		SchemaID:  "receipt",
+		Strict:    true,
+	})
+	breq := httptest.NewRequest(http.MethodPost, "/api/extract/batch", bytes.NewReader(batchBody))
+	breq.Header.Set("Content-Type", "application/json")
+	breq.Header.Set(csrfHeaderName, csrf.Value)
+	breq.AddCookie(csrf)
+	brec := httptest.NewRecorder()
+	srv.ServeHTTP(brec, breq)
+	if brec.Code != http.StatusOK {
+		t.Fatalf("POST /api/extract/batch = %d (body=%s)", brec.Code, brec.Body.String())
+	}
+	if !strings.Contains(brec.Header().Get("Content-Type"), "text/event-stream") {
+		t.Fatalf("expected text/event-stream, got %q", brec.Header().Get("Content-Type"))
+	}
+	bodyStr := brec.Body.String()
+	if !strings.Contains(bodyStr, "event: start") || !strings.Contains(bodyStr, "event: item") || !strings.Contains(bodyStr, "event: done") {
+		t.Fatalf("expected start/item/done SSE events, got:\n%s", bodyStr)
+	}
+}
+
+func TestToolsAndSSRFEndpoints(t *testing.T) {
+	srv := newTestServer()
+	csrf := getCSRFCookie(t, srv)
+
+	// /tools page renders
+	pageReq := httptest.NewRequest(http.MethodGet, "/tools", nil)
+	pageRec := httptest.NewRecorder()
+	srv.ServeHTTP(pageRec, pageReq)
+	if pageRec.Code != http.StatusOK {
+		t.Fatalf("GET /tools = %d, want 200", pageRec.Code)
+	}
+
+	// SSRF guard blocks loopback via HTTP endpoint
+	ssrfReq := httptest.NewRequest(http.MethodGet, "/api/toolkit/fetch-url?url=http://127.0.0.1:8080/healthz", nil)
+	ssrfRec := httptest.NewRecorder()
+	srv.ServeHTTP(ssrfRec, ssrfReq)
+	if ssrfRec.Code != http.StatusBadRequest || !strings.Contains(ssrfRec.Body.String(), "SSRF") {
+		t.Fatalf("expected 400 SSRF block, got %d body=%s", ssrfRec.Code, ssrfRec.Body.String())
+	}
+
+	// JSON -> Go struct endpoint
+	req := httptest.NewRequest(http.MethodPost, "/api/tools/to-go", strings.NewReader(`{"input":"{\"id\":1,\"name\":\"Go\"}","root_name":"Lang","omitempty":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(csrfHeaderName, csrf.Value)
+	req.AddCookie(csrf)
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "type Lang struct") {
+		t.Fatalf("POST /api/tools/to-go = %d body=%s", rec.Code, rec.Body.String())
 	}
 }

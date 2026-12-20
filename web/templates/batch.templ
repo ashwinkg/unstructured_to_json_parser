@@ -1,0 +1,169 @@
+package templates
+
+templ BatchPage() {
+	@Layout("Batch Extraction", "batch") {
+		<div class="flex-1 flex flex-col min-h-0 p-3 gap-3" x-data="batchExtractApp()" x-init="init()">
+			<!-- Toolbar -->
+			<div class="flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 shadow-xs">
+				<div class="flex flex-wrap items-center gap-2.5 text-xs">
+					<label class="flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300">
+						<span>Schema:</span>
+						<select x-model="schemaID" class="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1">
+							<template x-for="p in presets" :key="p.id">
+								<option :value="p.id" x-text="p.title"></option>
+							</template>
+						</select>
+					</label>
+					<label class="flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300">
+						<span>Provider:</span>
+						<select x-model="provider" class="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1">
+							<template x-for="p in providers" :key="p.id">
+								<option :value="p.id" x-text="p.configured ? `${p.label} (ready)` : `${p.label} (key not set)`"></option>
+							</template>
+						</select>
+					</label>
+					<label class="flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300">
+						<span>Workers:</span>
+						<select x-model.number="concurrency" class="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1">
+							<option value="2">2</option>
+							<option value="4">4</option>
+							<option value="6">6</option>
+							<option value="8">8</option>
+						</select>
+					</label>
+					<label class="flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+						<input type="checkbox" x-model="strict" class="rounded border-slate-300 dark:border-slate-600 text-indigo-600"/>
+						<span>Strict</span>
+					</label>
+				</div>
+				<div class="flex items-center gap-2">
+					<button
+						type="button"
+						@click="loadSample()"
+						class="px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium cursor-pointer"
+					>
+						Load 3-Receipt Sample
+					</button>
+					<button
+						type="button"
+						@click="runBatch()"
+						:disabled="running"
+						class="px-4 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-medium cursor-pointer"
+					>
+						<span x-text="running ? `Processing (${completed}/${total})...` : 'Run Batch'">Run Batch</span>
+					</button>
+				</div>
+			</div>
+			<!-- Error Banner -->
+			<div
+				x-show="errorMsg"
+				x-cloak
+				class="rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200 px-3.5 py-2.5 text-sm"
+				role="alert"
+			>
+				<span x-text="errorMsg"></span>
+			</div>
+			<!-- Two-Pane Layout -->
+			<div class="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-3 min-h-[480px]">
+				<!-- Left: Input (Multi-File or Delimiter) -->
+				<section class="flex flex-col rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-xs">
+					<div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 text-xs">
+						<div class="flex items-center gap-1.5">
+							<button type="button" @click="inputMode = 'delimiter'" class="px-2.5 py-1 rounded cursor-pointer" :class="inputMode === 'delimiter' ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300'">Delimiter Split</button>
+							<button type="button" @click="inputMode = 'files'" class="px-2.5 py-1 rounded cursor-pointer" :class="inputMode === 'files' ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300'">Multi-File Upload</button>
+						</div>
+						<template x-if="inputMode === 'delimiter'">
+							<label class="flex items-center gap-1.5">
+								<span>Delimiter:</span>
+								<input type="text" x-model="delimiter" class="w-16 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-0.5 font-mono"/>
+							</label>
+						</template>
+					</div>
+					<template x-if="inputMode === 'delimiter'">
+						<textarea
+							x-model="rawText"
+							spellcheck="false"
+							placeholder="Paste multiple documents separated by ---"
+							class="flex-1 w-full min-h-[380px] p-3 font-mono text-xs bg-transparent text-slate-900 dark:text-slate-100 resize-none focus:outline-none"
+						></textarea>
+					</template>
+					<template x-if="inputMode === 'files'">
+						<div class="flex-1 p-4 flex flex-col gap-3">
+							<label class="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-lg p-8 cursor-pointer hover:border-indigo-500 text-center">
+								<span class="text-sm font-medium text-slate-700 dark:text-slate-200">Click to select multiple files</span>
+								<span class="text-xs text-slate-500 mt-1">Supports .txt, .md, .html, .eml, .pdf</span>
+								<input type="file" multiple accept=".txt,.md,.html,.htm,.eml,.pdf" @change="files = Array.from($event.target.files)" class="hidden"/>
+							</label>
+							<ul class="text-xs font-mono space-y-1">
+								<template x-for="f in files" :key="f.name">
+									<li class="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 flex justify-between">
+										<span x-text="f.name"></span>
+										<span class="text-slate-500" x-text="`${f.size} B`"></span>
+									</li>
+								</template>
+							</ul>
+						</div>
+					</template>
+				</section>
+				<!-- Right: Live SSE Progress & Downloads -->
+				<section class="flex flex-col rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-xs">
+					<div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 text-xs">
+						<span class="font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">Batch Progress (SSE)</span>
+						<div class="flex items-center gap-1.5">
+							<button
+								type="button"
+								@click="downloadJSONArray()"
+								:disabled="items.length === 0"
+								class="px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+							>
+								Download JSON Array
+							</button>
+							<button
+								type="button"
+								@click="downloadNDJSON()"
+								:disabled="items.length === 0"
+								class="px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+							>
+								Download NDJSON
+							</button>
+						</div>
+					</div>
+					<!-- Progress Bar -->
+					<div x-show="total > 0" class="px-3 py-2 border-b border-slate-100 dark:border-slate-800 space-y-1 text-xs">
+						<div class="flex justify-between">
+							<span x-text="`${completed} of ${total} documents processed`"></span>
+							<span x-text="`${Math.round((completed / Math.max(1, total)) * 100)}%`"></span>
+						</div>
+						<div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+							<div class="h-full bg-indigo-600 transition-all duration-200" :style="`width: ${(completed / Math.max(1, total)) * 100}%`"></div>
+						</div>
+					</div>
+					<!-- Per-Document Results -->
+					<div class="flex-1 overflow-auto p-3 space-y-2 text-xs">
+						<p x-show="items.length === 0 && !running" class="text-slate-500 dark:text-slate-400 text-center py-10">
+							Results will stream here live via Server-Sent Events as each worker finishes.
+						</p>
+						<template x-for="item in items" :key="item.index">
+							<div class="rounded-md border border-slate-200 dark:border-slate-800 p-2.5 space-y-1.5">
+								<div class="flex items-center justify-between gap-2">
+									<span class="font-mono font-semibold" x-text="`#${item.index + 1} ${item.name}`"></span>
+									<span
+										class="px-2 py-0.5 rounded-full font-semibold uppercase text-[10px]"
+										:class="item.status === 'valid' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200' : 'bg-rose-100 text-rose-800 dark:bg-rose-900/60 dark:text-rose-200'"
+										x-text="item.status"
+									></span>
+								</div>
+								<template x-if="item.error">
+									<p class="text-rose-600 dark:text-rose-400" x-text="item.error"></p>
+								</template>
+								<template x-if="item.response && item.response.formatted_json">
+									<pre class="bg-slate-50 dark:bg-slate-950/60 p-2 rounded font-mono overflow-auto max-h-40 whitespace-pre-wrap" x-text="item.response.formatted_json"></pre>
+								</template>
+							</div>
+						</template>
+					</div>
+				</section>
+			</div>
+		</div>
+	}
+}

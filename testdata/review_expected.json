@@ -1,0 +1,16 @@
+{
+  "product": "AeroPods Pro 2",
+  "rating": 4,
+  "sentiment": "positive",
+  "pros": [
+    "Strong active noise cancellation that blocks out subway noise",
+    "Battery lasts around 2 days"
+  ],
+  "cons": [
+    "Charging case scratches quickly",
+    "Ear tips feel slippery when working out"
+  ],
+  "summary": "Positive 4/5 review praising ANC and battery life while noting the easily scratched case and slippery ear tips during workouts.",
+  "reviewer": "@marcus_k",
+  "date": "2026-12-10"
+}

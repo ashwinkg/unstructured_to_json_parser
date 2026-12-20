@@ -1,6 +1,22 @@
+# Binaries and build outputs
 bin/
 jsonforge
+*.exe
+*.out
+coverage.html
+
+# Local SQLite databases
 *.db
 *.db-shm
 *.db-wal
+
+# Environment & secrets
 .env
+.env.*
+
+# Editor & OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

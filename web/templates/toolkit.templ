@@ -137,7 +137,7 @@ templ ToolkitPage() {
 						<span class="font-semibold uppercase tracking-wide">Input JSON</span>
 						<span x-text="dragging ? 'Drop file to load' : `${inputSize} bytes`">0 bytes</span>
 					</div>
-					<div id="input-editor" class="flex-1 min-h-[380px]"></div>
+					<div id="input-editor" class="flex-1 flex flex-col min-h-[380px] cursor-text"></div>
 				</section>
 				<!-- Right Pane: Output -->
 				<section class="flex flex-col rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-xs">
@@ -155,7 +155,7 @@ templ ToolkitPage() {
 							<span x-text="`${outputSize} bytes`">0 bytes</span>
 						</div>
 					</div>
-					<div id="output-editor" class="flex-1 min-h-[380px]"></div>
+					<div id="output-editor" class="flex-1 flex flex-col min-h-[380px]"></div>
 				</section>
 			</div>
 		</div>

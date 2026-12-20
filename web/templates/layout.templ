@@ -9,7 +9,6 @@ templ Layout(title string, activeTab string) {
 			<title>{ title } — JSONForge</title>
 			<link rel="stylesheet" href="/static/css/app.css"/>
 			<script src="/static/js/vendor/htmx.min.js" defer></script>
-			<script src="/static/js/vendor/alpine.min.js" defer></script>
 			<script type="module" src="/static/js/app.js"></script>
 		</head>
 		<body class="h-full flex flex-col min-h-screen" x-data="jsonforgeShell()" x-init="initTheme()">
@@ -31,9 +30,16 @@ templ Layout(title string, activeTab string) {
 						>
 							JSON Toolkit
 						</a>
-						<span class="px-3 py-1.5 rounded-md text-slate-400 dark:text-slate-600 cursor-not-allowed" title="Coming in Phase 2">
+						<a
+							href="/converters"
+							class={
+								"px-3 py-1.5 rounded-md font-medium transition-colors",
+								templ.KV("bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300", activeTab == "converters"),
+								templ.KV("text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800", activeTab != "converters"),
+							}
+						>
 							Converters
-						</span>
+						</a>
 						<span class="px-3 py-1.5 rounded-md text-slate-400 dark:text-slate-600 cursor-not-allowed" title="Coming in Phase 4">
 							Parse with AI
 						</span>

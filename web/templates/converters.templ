@@ -1,0 +1,208 @@
+package templates
+
+templ ConvertersPage() {
+	@Layout("Converters", "converters") {
+		<div class="flex-1 flex flex-col min-h-0 p-3 gap-3" x-data="convertersApp()">
+			<!-- Toolbar -->
+			<div class="flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 shadow-xs">
+				<div class="flex flex-wrap items-center gap-2">
+					<label class="flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+						<span>Conversion:</span>
+						<select
+							x-model="mode"
+							class="rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-sm font-medium text-slate-800 dark:text-slate-100"
+						>
+							<optgroup label="From JSON">
+								<option value="json-to-yaml">JSON → YAML</option>
+								<option value="json-to-xml">JSON → XML</option>
+								<option value="json-to-csv">JSON → CSV (with Flatten)</option>
+								<option value="json-to-tsv">JSON → TSV (with Flatten)</option>
+								<option value="json-to-base64">JSON → Base64</option>
+								<option value="json-to-url">JSON → URL Encode</option>
+							</optgroup>
+							<optgroup label="To JSON">
+								<option value="yaml-to-json">YAML → JSON</option>
+								<option value="xml-to-json">XML → JSON</option>
+								<option value="csv-to-json">CSV → JSON</option>
+								<option value="tsv-to-json">TSV → JSON</option>
+								<option value="base64-to-json">Base64 → JSON</option>
+								<option value="url-to-json">URL Decode → JSON</option>
+							</optgroup>
+						</select>
+					</label>
+					<button
+						type="button"
+						@click="runConvert()"
+						class="px-3.5 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium cursor-pointer"
+					>
+						Convert
+					</button>
+					<button
+						type="button"
+						@click="swapDirection()"
+						class="px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-sm font-medium cursor-pointer"
+						title="Swap output into input and reverse conversion direction"
+					>
+						⇄ Swap
+					</button>
+				</div>
+				<div class="flex flex-wrap items-center gap-1.5">
+					<button
+						type="button"
+						@click="loadSample()"
+						class="px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium cursor-pointer"
+					>
+						Sample
+					</button>
+					<label class="px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium cursor-pointer">
+						Upload
+						<input type="file" @change="handleFileUpload($event)" class="hidden"/>
+					</label>
+					<button
+						type="button"
+						@click="copyOutput()"
+						class="px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium cursor-pointer"
+					>
+						<span x-text="copied ? 'Copied!' : 'Copy Output'">Copy Output</span>
+					</button>
+					<button
+						type="button"
+						@click="downloadOutput()"
+						class="px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium cursor-pointer"
+					>
+						Download
+					</button>
+					<button
+						type="button"
+						@click="clearAll()"
+						class="px-2.5 py-1.5 rounded-md border border-slate-200 dark:border-slate-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-xs font-medium cursor-pointer"
+					>
+						Clear
+					</button>
+				</div>
+			</div>
+			<!-- Contextual Options Bar -->
+			<div class="flex flex-wrap items-center gap-3 bg-slate-100/70 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-700 dark:text-slate-300">
+				<template x-if="mode === 'json-to-csv' || mode === 'json-to-tsv'">
+					<div class="flex flex-wrap items-center gap-3">
+						<label class="flex items-center gap-1.5">
+							<span class="font-medium">Flatten Delimiter:</span>
+							<select x-model="flattenSep" class="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1">
+								<option value=".">Dot (.)</option>
+								<option value="_">Underscore (_)</option>
+								<option value="/">Slash (/)</option>
+								<option value="__">Double Underscore (__)</option>
+							</select>
+						</label>
+						<label class="flex items-center gap-1.5">
+							<span class="font-medium">Arrays:</span>
+							<select x-model="arrayMode" class="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1">
+								<option value="index">Indexed columns (tags.0, tags.1)</option>
+								<option value="join">Join values (a; b)</option>
+								<option value="json">JSON string (["a","b"])</option>
+							</select>
+						</label>
+						<template x-if="arrayMode === 'join'">
+							<label class="flex items-center gap-1.5">
+								<span class="font-medium">Join Sep:</span>
+								<input type="text" x-model="arrayJoinSep" class="w-16 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 font-mono"/>
+							</label>
+						</template>
+					</div>
+				</template>
+				<template x-if="mode === 'csv-to-json' || mode === 'tsv-to-json'">
+					<div class="flex flex-wrap items-center gap-3">
+						<label class="flex items-center gap-1.5 cursor-pointer">
+							<input type="checkbox" x-model="unflatten" class="rounded border-slate-300 dark:border-slate-600 text-indigo-600"/>
+							<span class="font-medium">Unflatten nested headers</span>
+						</label>
+						<template x-if="unflatten">
+							<label class="flex items-center gap-1.5">
+								<span>Delimiter:</span>
+								<select x-model="flattenSep" class="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1">
+									<option value=".">Dot (.)</option>
+									<option value="_">Underscore (_)</option>
+									<option value="/">Slash (/)</option>
+								</select>
+							</label>
+						</template>
+					</div>
+				</template>
+				<template x-if="mode === 'json-to-xml'">
+					<label class="flex items-center gap-1.5">
+						<span class="font-medium">Root Element (optional):</span>
+						<input type="text" x-model="rootName" placeholder="root" class="w-32 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 font-mono"/>
+					</label>
+				</template>
+				<template x-if="mode.endsWith('-to-json')">
+					<label class="flex items-center gap-1.5">
+						<span class="font-medium">JSON Indent:</span>
+						<select x-model="indent" class="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1">
+							<option value="2">2 spaces</option>
+							<option value="3">3 spaces</option>
+							<option value="4">4 spaces</option>
+							<option value="tab">Tab</option>
+						</select>
+					</label>
+				</template>
+				<span class="text-slate-500 dark:text-slate-400 ml-auto">All conversions run locally on the server — no data is sent to any LLM.</span>
+			</div>
+			<!-- Status Banner -->
+			<div
+				x-show="status.message"
+				x-cloak
+				class="rounded-lg border px-3.5 py-2.5 text-sm flex flex-col gap-1"
+				:class="status.valid
+					? 'bg-emerald-50 border-emerald-200 text-emerald-900 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-200'
+					: 'bg-rose-50 border-rose-200 text-rose-900 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-200'"
+				role="status"
+				aria-live="polite"
+			>
+				<div class="flex items-center justify-between gap-2 font-medium">
+					<div>
+						<span x-text="status.valid ? '✓ ' : '✕ '"></span>
+						<span x-text="status.message"></span>
+					</div>
+					<button type="button" @click="status.message = ''" class="text-xs opacity-70 hover:opacity-100 cursor-pointer">Dismiss</button>
+				</div>
+				<template x-if="status.hint">
+					<p class="text-xs opacity-90" x-text="`How to fix: ${status.hint}`"></p>
+				</template>
+			</div>
+			<!-- Two-Pane Area -->
+			<div class="flex-1 grid grid-cols-1 md:grid-cols-2 gap-3 min-h-[460px]">
+				<section
+					class="flex flex-col rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-xs"
+					@dragover.prevent="dragging = true"
+					@dragleave.prevent="dragging = false"
+					@drop.prevent="handleDrop($event)"
+					:class="dragging ? 'ring-2 ring-indigo-500' : ''"
+				>
+					<div class="flex items-center justify-between px-3 py-1.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 text-xs text-slate-600 dark:text-slate-400">
+						<span class="font-semibold uppercase tracking-wide" x-text="`Input (${sourceFormat()})`">Input</span>
+						<span x-text="dragging ? 'Drop file to load' : `${input.length} chars`">0 chars</span>
+					</div>
+					<textarea
+						x-model="input"
+						spellcheck="false"
+						placeholder="Paste or drop input here..."
+						class="flex-1 w-full min-h-[380px] p-3 font-mono text-sm bg-transparent text-slate-900 dark:text-slate-100 resize-none focus:outline-none"
+					></textarea>
+				</section>
+				<section class="flex flex-col rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-xs">
+					<div class="flex items-center justify-between px-3 py-1.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 text-xs text-slate-600 dark:text-slate-400">
+						<span class="font-semibold uppercase tracking-wide" x-text="`Output (${targetFormat()})`">Output</span>
+						<span x-text="`${output.length} chars`">0 chars</span>
+					</div>
+					<textarea
+						x-model="output"
+						readonly
+						spellcheck="false"
+						placeholder="Converted output will appear here..."
+						class="flex-1 w-full min-h-[380px] p-3 font-mono text-sm bg-slate-50/50 dark:bg-slate-950/30 text-slate-900 dark:text-slate-100 resize-none focus:outline-none"
+					></textarea>
+				</section>
+			</div>
+		</div>
+	}
+}

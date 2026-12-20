@@ -134,3 +134,38 @@ func TestEmbeddedStaticAssets(t *testing.T) {
 		}
 	}
 }
+
+func TestConvertEndpoints(t *testing.T) {
+	srv := newTestServer()
+	csrf := getCSRFCookie(t, srv)
+
+	// Converters page renders
+	pageReq := httptest.NewRequest(http.MethodGet, "/converters", nil)
+	pageRec := httptest.NewRecorder()
+	srv.ServeHTTP(pageRec, pageReq)
+	if pageRec.Code != http.StatusOK || !strings.Contains(pageRec.Body.String(), "JSON → YAML") {
+		t.Fatalf("GET /converters status=%d, expected converter UI", pageRec.Code)
+	}
+
+	b, _ := json.Marshal(handlers.ConvertRequest{
+		Input:      `[{"a":1,"nested":{"b":"hi"}}]`,
+		Mode:       "json-to-csv",
+		FlattenSep: ".",
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/convert", bytes.NewReader(b))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(csrfHeaderName, csrf.Value)
+	req.AddCookie(csrf)
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/convert status=%d, want 200", rec.Code)
+	}
+	var resp handlers.ConvertResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode convert response: %v", err)
+	}
+	if !resp.Valid || !strings.Contains(resp.Output, "a,nested.b") {
+		t.Fatalf("unexpected convert response: %+v", resp)
+	}
+}

@@ -36,8 +36,10 @@ func New(cfg config.Config, logger *slog.Logger) http.Handler {
 
 	pages := handlers.NewPageHandler()
 	toolkit := handlers.NewToolkitHandler()
+	converter := handlers.NewConvertHandler()
 
 	r.Get("/", pages.Home)
+	r.Get("/converters", pages.Converters)
 
 	r.Route("/api/toolkit", func(r chi.Router) {
 		r.Post("/validate", toolkit.Validate)
@@ -46,6 +48,8 @@ func New(cfg config.Config, logger *slog.Logger) http.Handler {
 		r.Post("/single-line", toolkit.Minify)
 		r.Post("/fix", toolkit.Fix)
 	})
+
+	r.Post("/api/convert", converter.Convert)
 
 	return r
 }

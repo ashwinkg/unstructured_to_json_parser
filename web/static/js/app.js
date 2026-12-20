@@ -190,6 +190,11 @@ window.toolkitApp = function () {
           }),
           parent: inputEl,
         });
+        inputEl.addEventListener("click", () => {
+          if (inputView && !inputView.hasFocus) {
+            inputView.focus();
+          }
+        });
       }
 
       if (outputEl && !outputView) {
@@ -416,3 +421,174 @@ window.toolkitApp = function () {
     },
   };
 };
+
+// Load Alpine.js only after window.jsonforgeShell and window.toolkitApp are registered
+// so there is never an ES-module vs defer race condition.
+window.convertersApp = function () {
+  const reverseMap = {
+    "json-to-yaml": "yaml-to-json",
+    "yaml-to-json": "json-to-yaml",
+    "json-to-xml": "xml-to-json",
+    "xml-to-json": "json-to-xml",
+    "json-to-csv": "csv-to-json",
+    "csv-to-json": "json-to-csv",
+    "json-to-tsv": "tsv-to-json",
+    "tsv-to-json": "json-to-tsv",
+    "json-to-base64": "base64-to-json",
+    "base64-to-json": "json-to-base64",
+    "json-to-url": "url-to-json",
+    "url-to-json": "json-to-url",
+  };
+
+  return {
+    mode: "json-to-yaml",
+    input: "",
+    output: "",
+    indent: "2",
+    rootName: "",
+    flattenSep: ".",
+    arrayMode: "index",
+    arrayJoinSep: "; ",
+    unflatten: false,
+    dragging: false,
+    copied: false,
+    status: { valid: true, message: "", hint: "" },
+
+    sourceFormat() {
+      return this.mode.split("-to-")[0].toUpperCase();
+    },
+
+    targetFormat() {
+      return this.mode.split("-to-")[1].toUpperCase();
+    },
+
+    async runConvert() {
+      try {
+        const data = await apiPost("/api/convert", {
+          input: this.input,
+          mode: this.mode,
+          indent: this.indent,
+          root_name: this.rootName,
+          flatten_sep: this.flattenSep,
+          array_mode: this.arrayMode,
+          array_join_sep: this.arrayJoinSep,
+          unflatten: this.unflatten,
+        });
+        this.status = {
+          valid: !!data.valid,
+          message: data.message || "",
+          hint: data.hint || "",
+        };
+        if (data.valid) {
+          this.output = data.output || "";
+        }
+      } catch (_) {
+        this.status = {
+          valid: false,
+          message: "Failed to reach JSONForge server.",
+          hint: "Verify the server is running and reload the page.",
+        };
+      }
+    },
+
+    swapDirection() {
+      if (this.output) {
+        this.input = this.output;
+        this.output = "";
+      }
+      if (reverseMap[this.mode]) {
+        this.mode = reverseMap[this.mode];
+      }
+    },
+
+    loadSample() {
+      if (this.mode.startsWith("json-to-")) {
+        this.input = JSON.stringify(
+          [
+            { id: 1, customer: { name: "Alice", city: "NYC" }, tags: ["vip", "beta"], total: 42.5 },
+            { id: 2, customer: { name: "Bob", city: "SF" }, tags: ["new"], total: 19.0 },
+          ],
+          null,
+          2
+        );
+      } else if (this.mode === "yaml-to-json") {
+        this.input = "merchant: Blue Bottle\ntotal: 9.75\nitems:\n  - name: Latte\n    qty: 1\n";
+      } else if (this.mode === "xml-to-json") {
+        this.input = "<receipt currency=\"USD\">\n  <merchant>Blue Bottle</merchant>\n  <total>9.75</total>\n</receipt>";
+      } else if (this.mode === "csv-to-json") {
+        this.input = "id,customer.name,total\n1,Alice,42.5\n2,Bob,19";
+      } else if (this.mode === "tsv-to-json") {
+        this.input = "id\tname\ttotal\n1\tAlice\t42.5\n2\tBob\t19";
+      } else if (this.mode === "base64-to-json") {
+        this.input = btoa(JSON.stringify({ app: "JSONForge", ok: true }));
+      } else if (this.mode === "url-to-json") {
+        this.input = encodeURIComponent(JSON.stringify({ app: "JSONForge", ok: true }));
+      }
+      this.runConvert();
+    },
+
+    handleFileUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      this.readFile(file);
+      event.target.value = "";
+    },
+
+    handleDrop(event) {
+      this.dragging = false;
+      const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+      if (file) this.readFile(file);
+    },
+
+    readFile(file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        this.input = String(reader.result || "");
+      };
+      reader.readAsText(file);
+    },
+
+    async copyOutput() {
+      if (!this.output) return;
+      try {
+        await navigator.clipboard.writeText(this.output);
+        this.copied = true;
+        setTimeout(() => (this.copied = false), 1500);
+      } catch (_) {}
+    },
+
+    downloadOutput() {
+      if (!this.output) return;
+      const extMap = {
+        yaml: "yaml",
+        xml: "xml",
+        csv: "csv",
+        tsv: "tsv",
+        json: "json",
+        base64: "txt",
+        url: "txt",
+      };
+      const target = this.mode.split("-to-")[1] || "txt";
+      const ext = extMap[target] || "txt";
+      const blob = new Blob([this.output], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `jsonforge-converted.${ext}`;
+      a.click();
+      URL.revokeObjectURL(url);
+    },
+
+    clearAll() {
+      this.input = "";
+      this.output = "";
+      this.status = { valid: true, message: "", hint: "" };
+    },
+  };
+};
+
+if (!window.Alpine) {
+  const alpineScript = document.createElement("script");
+  alpineScript.src = "/static/js/vendor/alpine.min.js";
+  document.head.appendChild(alpineScript);
+}
